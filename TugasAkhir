@@ -1,0 +1,160 @@
+import customtkinter as ctk
+from tkinter import messagebox
+from datetime import datetime
+from collections import deque
+
+#   KONFIG APP
+ctk.set_appearance_mode("light")  # default
+ctk.set_default_color_theme("blue")
+
+
+#   MAIN APP
+class TaskManagerApp(ctk.CTk):
+
+    def __init__(self):
+        super().__init__()
+
+        self.title("Task Manager with Stack & Queue")
+        self.geometry("600x500")
+        self.resizable(False, False)
+
+        # Struktur
+        self.task_queue = deque()     # FIFO Queue
+        self.undo_stack = []          # LIFO Stack
+        self.redo_stack = []          # LIFO Stack
+
+        # UI Layout
+        self.create_widgets()
+
+    #   GUI 
+    def create_widgets(self):
+        # Frame Top
+        self.top_frame = ctk.CTkFrame(self)
+        self.top_frame.pack(pady=20, padx=20, fill="x")
+
+        # Task input
+        self.task_entry = ctk.CTkEntry(self.top_frame, placeholder_text="Task name...")
+        self.task_entry.grid(row=0, column=0, padx=10, pady=10)
+
+        # Time input
+        self.time_entry = ctk.CTkEntry(self.top_frame, placeholder_text="HH:MM")
+        self.time_entry.grid(row=0, column=1, padx=10, pady=10)
+
+        # Add Task Button
+        self.add_btn = ctk.CTkButton(self.top_frame, text="Add Task", command=self.add_task)
+        self.add_btn.grid(row=0, column=2, padx=10, pady=10)
+
+        # Light/Dark Mode Switch
+        self.theme_switch = ctk.CTkSwitch(self.top_frame, text="Dark Mode", command=self.toggle_theme)
+        self.theme_switch.grid(row=1, column=0, columnspan=2, pady=10)
+
+        # Task List Panel
+        self.list_frame = ctk.CTkFrame(self)
+        self.list_frame.pack(padx=20, pady=10, fill="both", expand=True)
+
+        self.task_listbox = ctk.CTkTextbox(self.list_frame, height=250)
+        self.task_listbox.pack(fill="both", expand=True, padx=10, pady=10)
+
+        # Bottom Bar: Undo, Redo, Remove
+        self.bottom_frame = ctk.CTkFrame(self)
+        self.bottom_frame.pack(pady=15)
+
+        self.undo_btn = ctk.CTkButton(self.bottom_frame, text="Undo", width=120, command=self.undo)
+        self.undo_btn.grid(row=0, column=0, padx=10)
+
+        self.redo_btn = ctk.CTkButton(self.bottom_frame, text="Redo", width=120, command=self.redo)
+        self.redo_btn.grid(row=0, column=1, padx=10)
+
+        self.remove_btn = ctk.CTkButton(self.bottom_frame, text="Remove Task", width=120, command=self.remove_task)
+        self.remove_btn.grid(row=0, column=2, padx=10)
+
+    #   TASK OPERATIONS
+    def add_task(self):
+        task = self.task_entry.get().strip()
+        time_str = self.time_entry.get().strip()
+
+        if not task:
+            messagebox.showwarning("Warning", "Task tidak boleh kosong.")
+            return
+
+        # Validate time input
+        try:
+            datetime.strptime(time_str, "%H:%M")
+        except:
+            messagebox.showwarning("Warning", "Format waktu harus HH:MM.")
+            return
+
+        full_task = f"{task}  |  Time: {time_str}"
+
+        self.task_queue.append(full_task)
+        self.undo_stack.append(("add", full_task))
+        self.redo_stack.clear()
+
+        self.update_listbox()
+
+    def remove_task(self):
+        if not self.task_queue:
+            messagebox.showinfo("Info", "Tidak ada task untuk dihapus.")
+            return
+
+        removed = self.task_queue.popleft()
+        self.undo_stack.append(("remove", removed))
+        self.redo_stack.clear()
+
+        self.update_listbox()
+
+    #   UNDO / REDO
+    def undo(self):
+        if not self.undo_stack:
+            return
+
+        action, task = self.undo_stack.pop()
+
+        if action == "add":
+            # undo add → remove from queue
+            self.task_queue.pop()
+            self.redo_stack.append(("add", task))
+
+        elif action == "remove":
+            # undo remove → put back to front
+            self.task_queue.appendleft(task)
+            self.redo_stack.append(("remove", task))
+
+        self.update_listbox()
+
+    def redo(self):
+        if not self.redo_stack:
+            return
+
+        action, task = self.redo_stack.pop()
+
+        if action == "add":
+            self.task_queue.append(task)
+            self.undo_stack.append(("add", task))
+
+        elif action == "remove":
+            try:
+                self.task_queue.remove(task)
+            except:
+                pass
+            self.undo_stack.append(("remove", task))
+
+        self.update_listbox()
+
+    #   UPDATE UI LISTBOX
+    def update_listbox(self):
+        self.task_listbox.delete("1.0", "end")
+        for task in self.task_queue:
+            self.task_listbox.insert("end", f"{task}\n")
+
+    #   THEME SWITCH
+    def toggle_theme(self):
+        if self.theme_switch.get() == 1:
+            ctk.set_appearance_mode("dark")
+        else:
+            ctk.set_appearance_mode("light")
+
+#   RUN APP
+if __name__ == "__main__":
+    app = TaskManagerApp()
+    app.mainloop()
